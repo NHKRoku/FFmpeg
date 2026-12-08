@@ -1,0 +1,86 @@
+
+name: Build FFmpeg-mmttlv
+
+on:
+  workflow_dispatch:
+  push:
+    branches:
+      - tlvmmt
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build Linux ${{ matrix.arch }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: amd64
+            runner: ubuntu-24.04
+          - arch: arm64
+            runner: ubuntu-24.04-arm
+
+    runs-on: ${{ matrix.runner }}
+
+    steps:
+      - name: Checkout source
+        uses: actions/checkout@v4
+        with:
+          ref: tlvmmt
+
+      - name: Check architecture
+        run: |
+          uname -m
+
+      - name: Install dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            build-essential \
+            pkg-config \
+            nasm \
+            yasm \
+            autoconf \
+            automake \
+            libtool \
+            texinfo \
+            zlib1g-dev
+
+      - name: Configure
+        run: |
+          ./configure \
+            --prefix="$GITHUB_WORKSPACE/install" \
+            --enable-static \
+            --disable-shared \
+            --disable-debug \
+            --disable-doc \
+            --disable-ffplay
+
+      - name: Build
+        run: |
+          make -j"$(nproc)"
+
+      - name: Install
+        run: |
+          make install
+
+      - name: Verify binaries
+        run: |
+          ./install/bin/ffmpeg -version
+          ./install/bin/ffprobe -version
+          file ./install/bin/ffmpeg
+
+      - name: Package
+        run: |
+          tar -czf \
+            "ffmpeg-linux-${{ matrix.arch }}.tar.gz" \
+            -C install .
+
+      - name: Upload artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: ffmpeg-linux-${{ matrix.arch }}
+          path: ffmpeg-linux-${{ matrix.arch }}.tar.gz
+          retention-days: 30
